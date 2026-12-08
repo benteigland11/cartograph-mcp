@@ -12,7 +12,7 @@ HELP_ACTIONS = ["list", "get"]
 
 SERVER_INSTRUCTIONS = """Cartograph preserves reusable implementation work across projects as widgets and blueprints. Reusable means code, logic, tests, examples, models, geometry, hardware modules, or patterns that would be useful in another project, not just another file in the current project.
 
-Use this MCP for the Cartograph daily-driver surface: registry interaction, installed-widget management, project widget status, widget creation, widget validation, widget checkin, widget rating, custom validation rules, and core workflow config.
+Use this MCP for the Cartograph daily-driver surface: registry interaction, installed-widget management, project widget status, widget creation, widget validation, widget checkin, widget rating, cross-project trails, custom validation rules, and core workflow config.
 
 This MCP is intentionally not the full Cartograph CLI. For commands or options not exposed here, use the shell and run `cartograph --help` or `cartograph <command> --help`. The CLI is the source of truth for the complete command surface.
 
@@ -75,13 +75,24 @@ except Exception:
                  "python", "systemverilog", "terraform", "typescript"]
     CONFIG_KEYS = ["auto-publish", "auto-update", "cloud", "governance",
                    "publish-registry", "search-priority", "show-unavailable",
-                   "visibility"]
+                   "trails", "visibility"]
     ENUM_SOURCE = "fallback"
 
 BUMP_TYPES = ["major", "minor", "patch"]
 RULE_ACTIONS = ["list", "init", "reset"]
 RULE_SCOPES = ["project", "global"]
 BLUEPRINT_ACTIONS = ["create", "add-dep", "remove-dep"]
+TRAIL_ACTIONS = [
+    "search",
+    "begin",
+    "open",
+    "install",
+    "link",
+    "unlink",
+    "status",
+    "end",
+    "erase",
+]
 
 TOOL_SPECS = [
     {
@@ -99,6 +110,7 @@ TOOL_SPECS = [
                 "description": "Registry action to perform.",
             },
             "query": {"type": "string", "description": "Search query for action=search."},
+            "limit": {"type": "integer", "description": "Optional maximum number of trails to return for action=search."},
             "domain": {"type": "string", "enum": DOMAINS, "description": "Optional search domain filter."},
             "language": {"type": "string", "enum": LANGUAGES, "description": "Optional search language filter."},
             "top_k": {"type": "integer", "description": "Maximum search results to return."},
@@ -228,6 +240,58 @@ TOOL_SPECS = [
             "widget_id": {"type": "string", "description": "Widget ID to add or remove as a dependency."},
             "target": {"type": "string", "description": "Target root for create."},
             "no_validate": {"type": "boolean", "description": "Skip validation when adding dependency."},
+        },
+        "required": ["action"],
+    },
+    {
+        "name": "cg_trail",
+        "description": (
+            "Manage local cross-project Cartograph trails to record and reuse widget sets by intent. "
+            "Use search to find prior trails, begin to start a new trail, open to walk an existing or paused trail, "
+            "install to install missing widgets from a trail, link/unlink to edit the active walk, "
+            "status to inspect active and paused walks in the current repo, "
+            "end to commit/fork/pause/abandon the active walk, and erase to remove local trails."
+        ),
+        "schema": {
+            "action": {
+                "type": "string",
+                "enum": TRAIL_ACTIONS,
+                "description": "Trail action to perform.",
+            },
+            "query": {"type": "string", "description": "Search query for action=search."},
+            "limit": {"type": "integer", "description": "Optional maximum number of trails to return for action=search."},
+            "intent": {"type": "string", "description": "Intent description for action=begin."},
+            "from_id": {
+                "type": "string",
+                "description": "Optional existing trail ID to seed widgets from for action=begin.",
+            },
+            "trail_id": {
+                "type": "string",
+                "description": "Trail ID for action=open, optional for action=install, or target for action=erase.",
+            },
+            "install": {
+                "type": "boolean",
+                "description": "Install missing widgets immediately when opening a trail (action=open).",
+            },
+            "widget_id": {"type": "string", "description": "Widget ID for action=link or action=unlink."},
+            "note": {"type": "string", "description": "Optional note for action=link."},
+            "summary": {"type": "string", "description": "Optional summary for action=end."},
+            "fork": {
+                "type": "string",
+                "description": "New intent to fork into a new trail on action=end (mutually exclusive with pause and abandon).",
+            },
+            "pause": {
+                "type": "boolean",
+                "description": "Pause the active walk and free the repo on action=end (mutually exclusive with fork and abandon).",
+            },
+            "abandon": {
+                "type": "boolean",
+                "description": "Abandon the active walk without mutating committed trails on action=end (mutually exclusive with fork and pause).",
+            },
+            "all": {
+                "type": "boolean",
+                "description": "Erase all local trails for action=erase (mutually exclusive with trail_id).",
+            },
         },
         "required": ["action"],
     },
@@ -479,6 +543,81 @@ def _build_cg_blueprint(args: dict) -> list[str]:
     raise ValueError(f"cg_blueprint action must be one of: {BLUEPRINT_ACTIONS}")
 
 
+def _build_cg_trail(args: dict) -> list[str]:
+    action = args.get("action")
+    if action == "search":
+        if "query" not in args or not str(args["query"]).strip():
+            raise ValueError("cg_trail action=search requires query")
+        cmd = ["cartograph", "trail", "search", str(args["query"])]
+        if args.get("limit") is not None:
+            cmd.extend(["--limit", str(args["limit"])])
+        return cmd
+    if action == "begin":
+        if "intent" not in args or not str(args["intent"]).strip():
+            raise ValueError("cg_trail action=begin requires intent")
+        cmd = ["cartograph", "trail", "begin", str(args["intent"])]
+        if args.get("from_id") is not None and str(args["from_id"]).strip():
+            cmd.extend(["--from", str(args["from_id"])])
+        return cmd
+    if action == "open":
+        if "trail_id" not in args or not str(args["trail_id"]).strip():
+            raise ValueError("cg_trail action=open requires trail_id")
+        cmd = ["cartograph", "trail", "open", str(args["trail_id"])]
+        if args.get("install") is True:
+            cmd.append("--install")
+        return cmd
+    if action == "install":
+        cmd = ["cartograph", "trail", "install"]
+        if args.get("trail_id") is not None and str(args["trail_id"]).strip():
+            cmd.append(str(args["trail_id"]))
+        return cmd
+    if action == "link":
+        if "widget_id" not in args or not str(args["widget_id"]).strip():
+            raise ValueError("cg_trail action=link requires widget_id")
+        cmd = ["cartograph", "trail", "link", str(args["widget_id"])]
+        if args.get("note") is not None:
+            cmd.extend(["--note", str(args["note"])])
+        return cmd
+    if action == "unlink":
+        if "widget_id" not in args or not str(args["widget_id"]).strip():
+            raise ValueError("cg_trail action=unlink requires widget_id")
+        return ["cartograph", "trail", "unlink", str(args["widget_id"])]
+    if action == "status":
+        return ["cartograph", "trail", "status"]
+    if action == "end":
+        has_fork = "fork" in args and args["fork"] is not None
+        if has_fork and not str(args["fork"]).strip():
+            raise ValueError("cg_trail action=end 'fork' must be a non-empty intent string")
+        is_pause = args.get("pause") is True
+        is_abandon = args.get("abandon") is True
+        if sum([has_fork, is_pause, is_abandon]) > 1:
+            raise ValueError("cg_trail action=end modes 'fork', 'pause', and 'abandon' are mutually exclusive")
+        cmd = ["cartograph", "trail", "end"]
+        if args.get("summary") is not None:
+            cmd.extend(["--summary", str(args["summary"])])
+        if has_fork:
+            cmd.extend(["--fork", str(args["fork"])])
+        elif is_pause:
+            cmd.append("--pause")
+        elif is_abandon:
+            cmd.append("--abandon")
+        return cmd
+    if action == "erase":
+        has_id = "trail_id" in args and args["trail_id"] is not None and bool(str(args["trail_id"]).strip())
+        is_all = args.get("all") is True
+        if has_id and is_all:
+            raise ValueError("cg_trail action=erase cannot combine 'trail_id' and 'all'")
+        if not has_id and not is_all:
+            raise ValueError("cg_trail action=erase requires either 'trail_id' or all=true")
+        cmd = ["cartograph", "trail", "erase"]
+        if is_all:
+            cmd.append("--all")
+        else:
+            cmd.append(str(args["trail_id"]))
+        return cmd
+    raise ValueError(f"cg_trail action must be one of: {', '.join(TRAIL_ACTIONS)}")
+
+
 def _build_cg_config(args: dict) -> list[str]:
     cmd = ["cartograph", "config", "--json"]
     if "key" in args:
@@ -511,7 +650,7 @@ def _build_cg_rules(args: dict) -> list[str]:
 
 def _load_faq() -> dict:
     try:
-        with FAQ_PATH.open() as f:
+        with FAQ_PATH.open(encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
         return {}
@@ -546,6 +685,7 @@ BUILDERS = {
     "cg_validate": _build_cg_validate,
     "cg_checkin": _build_cg_checkin,
     "cg_blueprint": _build_cg_blueprint,
+    "cg_trail": _build_cg_trail,
     "cg_config": _build_cg_config,
     "cg_rules": _build_cg_rules,
 }
