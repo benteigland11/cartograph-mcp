@@ -110,7 +110,6 @@ TOOL_SPECS = [
                 "description": "Registry action to perform.",
             },
             "query": {"type": "string", "description": "Search query for action=search."},
-            "limit": {"type": "integer", "description": "Optional maximum number of trails to return for action=search."},
             "domain": {"type": "string", "enum": DOMAINS, "description": "Optional search domain filter."},
             "language": {"type": "string", "enum": LANGUAGES, "description": "Optional search language filter."},
             "top_k": {"type": "integer", "description": "Maximum search results to return."},
