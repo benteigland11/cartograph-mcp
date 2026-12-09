@@ -19,7 +19,7 @@ This MCP is intentionally not the full Cartograph CLI. For commands or options n
 When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets normally live under `cg/<widget_id>/`."""
 
 
-bridge = McpServerBridge("cartograph", version="0.3.1", instructions=SERVER_INSTRUCTIONS)
+bridge = McpServerBridge("cartograph", version="0.4.0", instructions=SERVER_INSTRUCTIONS)
 
 # Enums are derived from cartograph-cli (a hard dependency) so they track the
 # CLI surface instead of drifting as new domains/languages/settings land.
