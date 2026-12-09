@@ -23,7 +23,7 @@ async def test_list_tools():
     result = await handle_list_tools()
     assert isinstance(result, types.ListToolsResult)
     assert result.next_cursor is None
-    assert len(result.tools) == 10
+    assert len(result.tools) == 11
     assert [t.name for t in result.tools] == [
         "cg_registry",
         "cg_installed",
@@ -32,6 +32,7 @@ async def test_list_tools():
         "cg_validate",
         "cg_checkin",
         "cg_blueprint",
+        "cg_trail",
         "cg_config",
         "cg_rules",
         "cg_help",
@@ -54,6 +55,7 @@ async def test_registered_list_tools_handler_returns_mcp_result_envelope():
         "cg_validate",
         "cg_checkin",
         "cg_blueprint",
+        "cg_trail",
         "cg_config",
         "cg_rules",
         "cg_help",
@@ -320,6 +322,101 @@ async def test_registered_mcp_handler_uses_custom_dispatcher():
             {"action": "list"},
             ["cartograph", "rules", "--json"],
         ),
+        (
+            "cg_trail",
+            {"action": "search", "query": "oauth login"},
+            ["cartograph", "trail", "search", "oauth login"],
+        ),
+        (
+            "cg_trail",
+            {"action": "search", "query": "oauth login", "limit": 5},
+            ["cartograph", "trail", "search", "oauth login", "--limit", "5"],
+        ),
+        (
+            "cg_trail",
+            {"action": "begin", "intent": "add jwt auth"},
+            ["cartograph", "trail", "begin", "add jwt auth"],
+        ),
+        (
+            "cg_trail",
+            {"action": "begin", "intent": "add jwt auth", "from_id": "auth-flow-a1b2"},
+            ["cartograph", "trail", "begin", "add jwt auth", "--from", "auth-flow-a1b2"],
+        ),
+        (
+            "cg_trail",
+            {"action": "open", "trail_id": "auth-flow-a1b2"},
+            ["cartograph", "trail", "open", "auth-flow-a1b2"],
+        ),
+        (
+            "cg_trail",
+            {"action": "open", "trail_id": "auth-flow-a1b2", "install": True},
+            ["cartograph", "trail", "open", "auth-flow-a1b2", "--install"],
+        ),
+        (
+            "cg_trail",
+            {"action": "install"},
+            ["cartograph", "trail", "install"],
+        ),
+        (
+            "cg_trail",
+            {"action": "install", "trail_id": "auth-flow-a1b2"},
+            ["cartograph", "trail", "install", "auth-flow-a1b2"],
+        ),
+        (
+            "cg_trail",
+            {"action": "link", "widget_id": "backend-retry-python"},
+            ["cartograph", "trail", "link", "backend-retry-python"],
+        ),
+        (
+            "cg_trail",
+            {"action": "link", "widget_id": "backend-retry-python", "note": "handles 429 retries"},
+            ["cartograph", "trail", "link", "backend-retry-python", "--note", "handles 429 retries"],
+        ),
+        (
+            "cg_trail",
+            {"action": "unlink", "widget_id": "backend-retry-python"},
+            ["cartograph", "trail", "unlink", "backend-retry-python"],
+        ),
+        (
+            "cg_trail",
+            {"action": "status"},
+            ["cartograph", "trail", "status"],
+        ),
+        (
+            "cg_trail",
+            {"action": "end"},
+            ["cartograph", "trail", "end"],
+        ),
+        (
+            "cg_trail",
+            {"action": "end", "summary": "Completed auth setup"},
+            ["cartograph", "trail", "end", "--summary", "Completed auth setup"],
+        ),
+        (
+            "cg_trail",
+            {"action": "end", "summary": "Split into SSO", "fork": "enterprise sso login"},
+            ["cartograph", "trail", "end", "--summary", "Split into SSO", "--fork", "enterprise sso login"],
+        ),
+        (
+            "cg_trail",
+            {"action": "end", "pause": True},
+            ["cartograph", "trail", "end", "--pause"],
+        ),
+        (
+            "cg_trail",
+            {"action": "end", "abandon": True},
+            ["cartograph", "trail", "end", "--abandon"],
+        ),
+        (
+            "cg_trail",
+            {"action": "erase", "trail_id": "auth-flow-a1b2"},
+            ["cartograph", "trail", "erase", "auth-flow-a1b2"],
+        ),
+        (
+            "cg_trail",
+            {"action": "erase", "all": True},
+            ["cartograph", "trail", "erase", "--all"],
+        ),
     ],
 )
 async def test_command_shapes_are_fully_expected(tool_name, arguments, expected_cmd):
@@ -344,6 +441,21 @@ async def test_command_shapes_are_fully_expected(tool_name, arguments, expected_
         ("cg_rules", {"action": "init"}, "requires language"),
         ("cg_rules", {"action": "reset", "language": "python"}, "requires confirm=true"),
         ("cg_blueprint", {"action": "add-dep"}, "requires widget_id"),
+        ("cg_trail", {"action": "unknown"}, "must be one of"),
+        ("cg_trail", {"action": "search"}, "requires query"),
+        ("cg_trail", {"action": "search", "query": "   "}, "requires query"),
+        ("cg_trail", {"action": "begin"}, "requires intent"),
+        ("cg_trail", {"action": "begin", "intent": ""}, "requires intent"),
+        ("cg_trail", {"action": "open"}, "requires trail_id"),
+        ("cg_trail", {"action": "link"}, "requires widget_id"),
+        ("cg_trail", {"action": "unlink"}, "requires widget_id"),
+        ("cg_trail", {"action": "end", "fork": "   "}, "non-empty intent"),
+        ("cg_trail", {"action": "end", "fork": "new intent", "pause": True}, "mutually exclusive"),
+        ("cg_trail", {"action": "end", "fork": "new intent", "abandon": True}, "mutually exclusive"),
+        ("cg_trail", {"action": "end", "pause": True, "abandon": True}, "mutually exclusive"),
+        ("cg_trail", {"action": "end", "fork": "new intent", "pause": True, "abandon": True}, "mutually exclusive"),
+        ("cg_trail", {"action": "erase"}, "requires either 'trail_id' or all=true"),
+        ("cg_trail", {"action": "erase", "trail_id": "auth-1", "all": True}, "cannot combine"),
     ],
 )
 async def test_invalid_argument_combinations_return_clear_errors(tool_name, arguments, message_fragment):
@@ -401,3 +513,71 @@ def test_enums_match_fresh_cli_derivation():
     assert DOMAINS == fresh["domains"]
     assert LANGUAGES == fresh["languages"]
     assert CONFIG_KEYS == fresh["config_keys"]
+
+
+@pytest.mark.asyncio
+async def test_cg_trail_schema_exposes_all_nine_actions():
+    result = await handle_list_tools()
+    trail_tool = next(t for t in result.tools if t.name == "cg_trail")
+    assert trail_tool.input_schema["required"] == ["action"]
+    assert trail_tool.input_schema["properties"]["action"]["enum"] == [
+        "search",
+        "begin",
+        "open",
+        "install",
+        "link",
+        "unlink",
+        "status",
+        "end",
+        "erase",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cg_trail_propagates_cli_json_errors_and_warnings():
+    handler_entry = bridge.server.get_request_handler("tools/call")
+    assert handler_entry is not None
+
+    error_payload = {
+        "error": "Trail 'auth-flow-a1b2' is already active in this repo.",
+        "active_trail_id": "auth-flow-a1b2",
+    }
+    params = types.CallToolRequestParams(
+        name="cg_trail",
+        arguments={"action": "begin", "intent": "another task"},
+    )
+    with patch("subprocess.run") as mock_sub:
+        mock_sub.return_value.returncode = 1
+        mock_sub.return_value.stdout = json.dumps(error_payload)
+        mock_sub.return_value.stderr = ""
+        res = await handler_entry.handler(None, params)
+
+    assert res.structured_content == error_payload
+    assert json.loads(res.content[0].text) == error_payload
+
+    warning_payload = {
+        "status": "success",
+        "action": "committed",
+        "trail": {"id": "auth-flow-a1b2", "intent": "add auth"},
+        "warnings": ["No widget edits were recorded during this walk."],
+    }
+    end_params = types.CallToolRequestParams(
+        name="cg_trail",
+        arguments={"action": "end", "summary": "done"},
+    )
+    with patch("subprocess.run") as mock_sub:
+        mock_sub.return_value.returncode = 0
+        mock_sub.return_value.stdout = json.dumps(warning_payload)
+        mock_sub.return_value.stderr = ""
+        res = await handler_entry.handler(None, end_params)
+
+    assert res.structured_content == warning_payload
+    assert json.loads(res.content[0].text)["warnings"] == warning_payload["warnings"]
+
+    with patch("subprocess.run") as mock_sub:
+        mock_sub.return_value.returncode = 2
+        mock_sub.return_value.stdout = ""
+        mock_sub.return_value.stderr = "unrecognized arguments: --bad"
+        err_res = await handle_call_tool("cg_trail", {"action": "status"})
+
+    assert err_res == {"status": "error", "message": "unrecognized arguments: --bad"}
