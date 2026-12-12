@@ -79,7 +79,7 @@ Discover departments and widgets directly on disk (ls, rg -L, read_file). Run cg
 When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets live under `cg/<widget_id>/`. This MCP is intentionally not the full Cartograph CLI; for commands or options not exposed here, run `cartograph --help`."""
 
 
-bridge = McpServerBridge("cartograph", version="0.5.0", instructions=SERVER_INSTRUCTIONS)
+bridge = McpServerBridge("cartograph", version="0.5.1", instructions=SERVER_INSTRUCTIONS)
 
 BUMP_TYPES = ["major", "minor", "patch"]
 RULE_ACTIONS = ["list", "init", "reset"]
