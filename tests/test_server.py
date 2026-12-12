@@ -23,8 +23,9 @@ async def test_list_tools():
     result = await handle_list_tools()
     assert isinstance(result, types.ListToolsResult)
     assert result.next_cursor is None
-    assert len(result.tools) == 11
+    assert len(result.tools) == 12
     assert [t.name for t in result.tools] == [
+        "cg_dept",
         "cg_registry",
         "cg_installed",
         "cg_status",
@@ -48,6 +49,7 @@ async def test_registered_list_tools_handler_returns_mcp_result_envelope():
 
     assert isinstance(result, types.ListToolsResult)
     assert [tool.name for tool in result.tools] == [
+        "cg_dept",
         "cg_registry",
         "cg_installed",
         "cg_status",
@@ -69,22 +71,15 @@ def test_server_instructions_explain_cli_fallback():
 
 
 @pytest.mark.asyncio
-async def test_registry_search_includes_optional_filters():
-    await _assert_command(
-        "cg_registry",
-        {"action": "search", "query": "retry", "domain": "backend", "language": "python", "top_k": 5},
-        [
-        "cartograph",
-        "search",
-        "retry",
-        "--domain",
-        "backend",
-        "--language",
-        "python",
-        "--top-k",
-        "5",
-        ],
-    )
+async def test_registry_schema_excludes_search_action():
+    result = await handle_list_tools()
+    reg_tool = next(t for t in result.tools if t.name == "cg_registry")
+    assert reg_tool.input_schema["properties"]["action"]["enum"] == [
+        "inspect",
+        "install",
+        "rate",
+    ]
+    assert "query" not in reg_tool.input_schema["properties"]
 
 
 @pytest.mark.asyncio
@@ -175,24 +170,34 @@ async def test_registered_mcp_handler_uses_custom_dispatcher():
     ("tool_name", "arguments", "expected_cmd"),
     [
         (
-            "cg_registry",
-            {"action": "search", "query": "retry"},
-            ["cartograph", "search", "retry"],
+            "cg_dept",
+            {"action": "link", "target": "/tmp/proj"},
+            ["cartograph", "link", "--target", "/tmp/proj"],
+        ),
+        (
+            "cg_dept",
+            {"action": "list"},
+            ["cartograph", "dept", "list"],
+        ),
+        (
+            "cg_dept",
+            {"action": "fork", "name": "music", "target": "/tmp/proj", "force": True},
+            ["cartograph", "dept", "fork", "music", "--target", "/tmp/proj", "--force"],
+        ),
+        (
+            "cg_dept",
+            {"action": "diff", "path": "departments/music", "name": "music"},
+            ["cartograph", "dept", "diff", "departments/music", "--name", "music"],
+        ),
+        (
+            "cg_dept",
+            {"action": "checkin", "path": "departments/music", "reason": "tuneup", "skip_doctor": True},
+            ["cartograph", "dept", "checkin", "departments/music", "--reason", "tuneup", "--skip-doctor"],
         ),
         (
             "cg_registry",
-            {"action": "search", "query": "retry", "registry": ["myorg", "cg"]},
-            ["cartograph", "search", "retry", "--registry", "myorg", "--registry", "cg"],
-        ),
-        (
-            "cg_registry",
-            {"action": "search", "query": "retry", "registry": ["cg"], "owner": "@ben"},
-            ["cartograph", "search", "retry", "--registry", "cg", "--owner", "@ben"],
-        ),
-        (
-            "cg_registry",
-            {"action": "search", "query": "retry", "local_only": True},
-            ["cartograph", "search", "retry", "--local-only"],
+            {"action": "install", "widget_ids": ["w1", "w2"], "target": "/tmp/proj"},
+            ["cartograph", "install", "w1", "w2", "--target", "/tmp/proj"],
         ),
         (
             "cg_registry",
@@ -427,10 +432,11 @@ async def test_command_shapes_are_fully_expected(tool_name, arguments, expected_
 @pytest.mark.parametrize(
     ("tool_name", "arguments", "message_fragment"),
     [
-        ("cg_registry", {"action": "search"}, "requires query"),
-        ("cg_registry", {"action": "search", "query": "retry", "owner": "@ben"}, "requires 'registry'"),
-        ("cg_registry", {"action": "search", "query": "retry", "local_only": True, "registry": ["cg"]}, "cannot combine"),
-        ("cg_registry", {"action": "search", "query": "retry", "registry": "cg"}, "must be an array"),
+        ("cg_dept", {"action": "fork"}, "requires name"),
+        ("cg_dept", {"action": "diff"}, "requires path"),
+        ("cg_dept", {"action": "checkin"}, "requires path"),
+        ("cg_dept", {"action": "unknown"}, "must be one of"),
+        ("cg_registry", {"action": "search", "query": "retry"}, "must be one of"),
         ("cg_registry", {"action": "inspect"}, "requires widget_id"),
         ("cg_registry", {"action": "install"}, "requires widget_id"),
         ("cg_registry", {"action": "rate", "widget_ref": "@owner/widget"}, "requires score"),

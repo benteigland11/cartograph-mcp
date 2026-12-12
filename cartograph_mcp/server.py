@@ -10,13 +10,13 @@ FAQ_PATH = Path(__file__).parent / "faq.json"
 HELP_ACTIONS = ["list", "get"]
 
 
-SERVER_INSTRUCTIONS = """Cartograph preserves reusable implementation work across projects as widgets and blueprints. Reusable means code, logic, tests, examples, models, geometry, hardware modules, or patterns that would be useful in another project, not just another file in the current project.
+SERVER_INSTRUCTIONS = """Cartograph organizes compounding engineering work around two units:
+- Departments (.cartograph/departments/<domain>/): cohesive, workstation-wired domain workshops (tools, presets, renderers, validators, review harnesses) that all domain work funnels through.
+- Widgets (.cartograph/library/<domain>/<widget_id>/): atomic, portable, validated building blocks installed into cg/.
 
-Use this MCP for the Cartograph daily-driver surface: registry interaction, installed-widget management, project widget status, widget creation, widget validation, widget checkin, widget rating, cross-project trails, custom validation rules, and core workflow config.
+Discover departments and widgets directly on disk (ls, rg -L, read_file). Run cg_dept(action="link") if .cartograph/ is missing. Use cg_registry to inspect, install (single or batch), and rate widgets; use cg_create, cg_validate, and cg_checkin for atomic primitives; and use cg_dept(action="fork|diff|checkin") to promote cohesive domain improvements back into a Department.
 
-This MCP is intentionally not the full Cartograph CLI. For commands or options not exposed here, use the shell and run `cartograph --help` or `cartograph <command> --help`. The CLI is the source of truth for the complete command surface.
-
-When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets normally live under `cg/<widget_id>/`."""
+When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets live under `cg/<widget_id>/`. This MCP is intentionally not the full Cartograph CLI; for commands or options not exposed here, run `cartograph --help`."""
 
 
 bridge = McpServerBridge("cartograph", version="0.4.0", instructions=SERVER_INSTRUCTIONS)
@@ -96,37 +96,50 @@ TRAIL_ACTIONS = [
 
 TOOL_SPECS = [
     {
-        "name": "cg_registry",
+        "name": "cg_dept",
         "description": (
-            "Registry-facing daily workflow for Cartograph widgets and blueprints. "
-            "Use search before writing reusable logic, inspect before installing or editing, "
-            "install to add a widget to the current project, and rate to leave registry feedback. "
-            "When installing or inspecting, use the exact value from the 'id' field returned by search."
+            "Manage workstation Departments and project .cartograph/ links. "
+            "Use link to expose .cartograph/library and .cartograph/departments in a project, "
+            "list to see available departments, fork to copy a department into ./departments/<name>/, "
+            "diff to review local changes against the canonical department, and checkin to promote "
+            "improvements back with automatic .history/ snapshots."
         ),
         "schema": {
             "action": {
                 "type": "string",
-                "enum": ["search", "inspect", "install", "rate"],
+                "enum": ["link", "list", "fork", "diff", "checkin"],
+                "description": "Department action to perform.",
+            },
+            "name": {"type": "string", "description": "Department name (required for fork; optional for diff/checkin)."},
+            "path": {"type": "string", "description": "Local department directory path (required for diff/checkin)."},
+            "target": {"type": "string", "description": "Project root directory for link or fork."},
+            "force": {"type": "boolean", "description": "Overwrite existing local fork (for fork)."},
+            "reason": {"type": "string", "description": "Short summary of changes (for checkin)."},
+            "skip_doctor": {"type": "boolean", "description": "Skip running doctor.py before checkin."},
+        },
+        "required": ["action"],
+    },
+    {
+        "name": "cg_registry",
+        "description": (
+            "Inspect, install, and rate Cartograph widgets and blueprints. "
+            "Discover widgets directly on disk in .cartograph/library/<domain>/ "
+            "using filesystem tools (ls, rg, read_file), then use inspect before "
+            "installing or editing, install to add a widget to cg/, and rate to "
+            "leave registry feedback."
+        ),
+        "schema": {
+            "action": {
+                "type": "string",
+                "enum": ["inspect", "install", "rate"],
                 "description": "Registry action to perform.",
             },
-            "query": {"type": "string", "description": "Search query for action=search."},
-            "domain": {"type": "string", "enum": DOMAINS, "description": "Optional search domain filter."},
-            "language": {"type": "string", "enum": LANGUAGES, "description": "Optional search language filter."},
-            "top_k": {"type": "integer", "description": "Maximum search results to return."},
-            "registry": {
+            "widget_id": {"type": "string", "description": "Widget ID from .cartograph/library/<domain>/<widget_id>/widget.json."},
+            "widget_ids": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Restrict search fan-out to the given registry prefixes (e.g. ['cg'], ['myorg', 'cg']). Without this, all configured registries are searched.",
+                "description": "List of widget IDs for batch action=install.",
             },
-            "owner": {
-                "type": "string",
-                "description": "Filter search to widgets owned by @handle. Requires registry (owner is scoped per-registry).",
-            },
-            "local_only": {
-                "type": "boolean",
-                "description": "Search only the local library; skip all registry calls. Cannot combine with registry/owner.",
-            },
-            "widget_id": {"type": "string", "description": "Widget ID. Use the exact value from the 'id' field returned by search."},
             "source": {"type": "boolean", "description": "Include source files for inspect."},
             "all_versions": {"type": "boolean", "description": "Include all historical versions for inspect."},
             "reviews": {"type": "boolean", "description": "Include reviews for inspect."},
@@ -372,33 +385,47 @@ def _run(cmd: list[str]):
     return bridge._run_json_cli(cmd)
 
 
+def _build_cg_dept(args: dict) -> list[str]:
+    action = args.get("action")
+    if action == "link":
+        cmd = ["cartograph", "link"]
+        if "target" in args:
+            cmd.extend(["--target", str(args["target"])])
+        return cmd
+    if action == "list":
+        return ["cartograph", "dept", "list"]
+    if action == "fork":
+        if "name" not in args:
+            raise ValueError("cg_dept action=fork requires name")
+        cmd = ["cartograph", "dept", "fork", str(args["name"])]
+        if "target" in args:
+            cmd.extend(["--target", str(args["target"])])
+        if args.get("force") is True:
+            cmd.append("--force")
+        return cmd
+    if action == "diff":
+        if "path" not in args:
+            raise ValueError("cg_dept action=diff requires path")
+        cmd = ["cartograph", "dept", "diff", str(args["path"])]
+        if "name" in args:
+            cmd.extend(["--name", str(args["name"])])
+        return cmd
+    if action == "checkin":
+        if "path" not in args:
+            raise ValueError("cg_dept action=checkin requires path")
+        cmd = ["cartograph", "dept", "checkin", str(args["path"])]
+        if "name" in args:
+            cmd.extend(["--name", str(args["name"])])
+        if "reason" in args:
+            cmd.extend(["--reason", str(args["reason"])])
+        if args.get("skip_doctor") is True:
+            cmd.append("--skip-doctor")
+        return cmd
+    raise ValueError("cg_dept action must be one of: link, list, fork, diff, checkin")
+
+
 def _build_cg_registry(args: dict) -> list[str]:
     action = args.get("action")
-    if action == "search":
-        if "query" not in args:
-            raise ValueError("cg_registry action=search requires query")
-        if "owner" in args and "registry" not in args:
-            raise ValueError("cg_registry search 'owner' requires 'registry' (owner is scoped per-registry)")
-        if args.get("local_only") is True and ("registry" in args or "owner" in args):
-            raise ValueError("cg_registry search 'local_only' cannot combine with 'registry' or 'owner'")
-        cmd = ["cartograph", "search", str(args["query"])]
-        if "domain" in args:
-            cmd.extend(["--domain", str(args["domain"])])
-        if "language" in args:
-            cmd.extend(["--language", str(args["language"])])
-        if "top_k" in args:
-            cmd.extend(["--top-k", str(args["top_k"])])
-        if "registry" in args:
-            regs = args["registry"]
-            if not isinstance(regs, list):
-                raise ValueError("cg_registry search 'registry' must be an array of prefix strings")
-            for prefix in regs:
-                cmd.extend(["--registry", str(prefix)])
-        if "owner" in args:
-            cmd.extend(["--owner", str(args["owner"])])
-        if args.get("local_only") is True:
-            cmd.append("--local-only")
-        return cmd
     if action == "inspect":
         if "widget_id" not in args:
             raise ValueError("cg_registry action=inspect requires widget_id")
@@ -413,9 +440,17 @@ def _build_cg_registry(args: dict) -> list[str]:
             cmd.extend(["--version", str(args["version"])])
         return cmd
     if action == "install":
-        if "widget_id" not in args:
-            raise ValueError("cg_registry action=install requires widget_id")
-        cmd = ["cartograph", "install", str(args["widget_id"])]
+        ids = args.get("widget_ids")
+        if ids is not None:
+            if not isinstance(ids, list) or not ids:
+                raise ValueError("cg_registry action=install 'widget_ids' must be a non-empty list")
+            if "version" in args and len(ids) > 1:
+                raise ValueError("cg_registry action=install cannot combine 'version' with multiple widget_ids")
+            cmd = ["cartograph", "install", *[str(w) for w in ids]]
+        else:
+            if "widget_id" not in args:
+                raise ValueError("cg_registry action=install requires widget_id or widget_ids")
+            cmd = ["cartograph", "install", str(args["widget_id"])]
         if "target" in args:
             cmd.extend(["--target", str(args["target"])])
         if "version" in args:
@@ -430,7 +465,7 @@ def _build_cg_registry(args: dict) -> list[str]:
         if "comment" in args:
             cmd.extend(["--comment", str(args["comment"])])
         return cmd
-    raise ValueError("cg_registry action must be one of: search, inspect, install, rate")
+    raise ValueError("cg_registry action must be one of: inspect, install, rate")
 
 
 def _build_cg_installed(args: dict) -> list[str]:
@@ -677,6 +712,7 @@ def _handle_cg_help(args: dict) -> dict:
 
 
 BUILDERS = {
+    "cg_dept": _build_cg_dept,
     "cg_registry": _build_cg_registry,
     "cg_installed": _build_cg_installed,
     "cg_status": _build_cg_status,
