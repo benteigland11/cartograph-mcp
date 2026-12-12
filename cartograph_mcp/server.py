@@ -19,7 +19,7 @@ Discover departments and widgets directly on disk (ls, rg -L, read_file). Run cg
 When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets live under `cg/<widget_id>/`. This MCP is intentionally not the full Cartograph CLI; for commands or options not exposed here, run `cartograph --help`."""
 
 
-bridge = McpServerBridge("cartograph", version="0.4.0", instructions=SERVER_INSTRUCTIONS)
+bridge = McpServerBridge("cartograph", version="0.5.0", instructions=SERVER_INSTRUCTIONS)
 
 # Enums are derived from cartograph-cli (a hard dependency) so they track the
 # CLI surface instead of drifting as new domains/languages/settings land.
