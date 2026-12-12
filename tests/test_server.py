@@ -587,3 +587,13 @@ async def test_cg_trail_propagates_cli_json_errors_and_warnings():
         err_res = await handle_call_tool("cg_trail", {"action": "status"})
 
     assert err_res == {"status": "error", "message": "unrecognized arguments: --bad"}
+
+
+def test_server_instructions_surface_live_languages_and_domains():
+    import cartograph_mcp.server as srv
+
+    assert srv.ENUM_SOURCE == "cli"
+    for lang in srv.LANGUAGES:
+        assert lang in srv.SERVER_INSTRUCTIONS
+    for domain in srv.DOMAINS:
+        assert domain in srv.SERVER_INSTRUCTIONS

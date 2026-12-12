@@ -9,18 +9,6 @@ from cartograph_mcp.bridge import McpServerBridge
 FAQ_PATH = Path(__file__).parent / "faq.json"
 HELP_ACTIONS = ["list", "get"]
 
-
-SERVER_INSTRUCTIONS = """Cartograph organizes compounding engineering work around two units:
-- Departments (.cartograph/departments/<domain>/): cohesive, workstation-wired domain workshops (tools, presets, renderers, validators, review harnesses) that all domain work funnels through.
-- Widgets (.cartograph/library/<domain>/<widget_id>/): atomic, portable, validated building blocks installed into cg/.
-
-Discover departments and widgets directly on disk (ls, rg -L, read_file). Run cg_dept(action="link") if .cartograph/ is missing. Use cg_registry to inspect, install (single or batch), and rate widgets; use cg_create, cg_validate, and cg_checkin for atomic primitives; and use cg_dept(action="fork|diff|checkin") to promote cohesive domain improvements back into a Department.
-
-When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets live under `cg/<widget_id>/`. This MCP is intentionally not the full Cartograph CLI; for commands or options not exposed here, run `cartograph --help`."""
-
-
-bridge = McpServerBridge("cartograph", version="0.5.0", instructions=SERVER_INSTRUCTIONS)
-
 # Enums are derived from cartograph-cli (a hard dependency) so they track the
 # CLI surface instead of drifting as new domains/languages/settings land.
 #
@@ -77,6 +65,21 @@ except Exception:
                    "publish-registry", "search-priority", "show-unavailable",
                    "trails", "visibility"]
     ENUM_SOURCE = "fallback"
+
+
+SERVER_INSTRUCTIONS = f"""Cartograph organizes compounding engineering work around two units:
+- Departments (.cartograph/departments/<domain>/): cohesive, workstation-wired domain workshops (tools, presets, renderers, validators, review harnesses) that all domain work funnels through.
+- Widgets (.cartograph/library/<domain>/<widget_id>/): atomic, portable, validated building blocks installed into cg/.
+
+Supported languages ({len(LANGUAGES)}): {", ".join(LANGUAGES)}.
+Supported domains ({len(DOMAINS)}): {", ".join(DOMAINS)}.
+
+Discover departments and widgets directly on disk (ls, rg -L, read_file). Run cg_dept(action="link") if .cartograph/ is missing. Use cg_registry to inspect, install (single or batch), and rate widgets; use cg_create, cg_validate, and cg_checkin for atomic primitives (and cg_rules to compound coding standards); and use cg_dept(action="fork|diff|checkin") to promote cohesive domain improvements back into a Department.
+
+When creating widgets through this MCP, pass only the widget slug as `name`; Cartograph composes the full widget_id from `domain`, `name`, and `language`. Installed widgets live under `cg/<widget_id>/`. This MCP is intentionally not the full Cartograph CLI; for commands or options not exposed here, run `cartograph --help`."""
+
+
+bridge = McpServerBridge("cartograph", version="0.5.0", instructions=SERVER_INSTRUCTIONS)
 
 BUMP_TYPES = ["major", "minor", "patch"]
 RULE_ACTIONS = ["list", "init", "reset"]
