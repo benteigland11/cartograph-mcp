@@ -18,20 +18,33 @@ jobs:
         with:
           python-version: "3.12"
 
+      # PyPI serves /simple/<pkg>/ with Cache-Control max-age=600. pip's HTTP
+      # cache reuses that stale page for 10 minutes, so install with
+      # --no-cache-dir and retry past that window (36 attempts, 20s apart).
       - name: Install from PyPI (with retry)
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          echo "Waiting for cartograph-mcp==$VERSION on PyPI..."
-          for i in $(seq 1 30); do
-            if pip install "cartograph-mcp==$VERSION" 2>&1; then
-              echo "Installed cartograph-mcp==$VERSION"
+          if [ -z "${VERSION}" ] || ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION must be X.Y.Z, got: '${VERSION}'"
+            exit 1
+          fi
+          echo "Waiting for cartograph-mcp==${VERSION} on PyPI..."
+          attempts=36
+          for i in $(seq 1 "${attempts}"); do
+            if output=$(pip install --no-cache-dir "cartograph-mcp==${VERSION}" 2>&1); then
+              printf '%s\n' "${output}"
+              echo "Installed cartograph-mcp==${VERSION}"
               exit 0
             fi
-            echo "Attempt $i/30 - not yet available, waiting 10s..."
-            sleep 10
+            echo "Attempt ${i}/${attempts} failed:"
+            printf '%s\n' "${output}"
+            if [ "${i}" -lt "${attempts}" ]; then
+              echo "Not yet available, waiting 20s..."
+              sleep 20
+            fi
           done
-          echo "Failed to install cartograph-mcp==$VERSION after 30 attempts"
+          echo "Failed to install cartograph-mcp==${VERSION} after ${attempts} attempts"
           exit 1
 
       - name: Verify package import
